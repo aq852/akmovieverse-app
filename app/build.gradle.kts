@@ -11,8 +11,8 @@ android {
         applicationId = "com.akmovieverse.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.0.3"
+        versionCode = 5
+        versionName = "1.0.4"
 
         buildConfigField(
             "String",
@@ -41,6 +41,19 @@ android {
         )
     }
 
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("RELEASE_KEYSTORE_PATH")
+                ?: rootProject.file("keystore/akmovieverse-release.jks").takeIf { it.exists() }?.absolutePath
+            if (ksPath != null) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD") ?: "AkMovieVerse@2026"
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: "akmovieverse"
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: "AkMovieVerse@2026"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -49,7 +62,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            val releaseSigning = signingConfigs.findByName("release")
+            signingConfig = if (releaseSigning?.storeFile != null) {
+                releaseSigning
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
         debug {
             isMinifyEnabled = false
@@ -81,5 +99,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
+    implementation(libs.okhttp.dnsoverhttps)
     implementation(libs.androidx.webkit)
+    implementation(libs.androidx.work.runtime.ktx)
 }

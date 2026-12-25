@@ -1,13 +1,21 @@
 package com.akmovieverse.app
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.app.PictureInPictureParams
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebSettings
-import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -21,7 +29,11 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.akmovieverse.app.databinding.ActivityMainBinding
 import com.akmovieverse.app.network.MirrorResolver
 import com.akmovieverse.app.network.NetworkMonitor
+import com.akmovieverse.app.prefs.AppPreferences
+import com.akmovieverse.app.ui.MenuBottomSheet
 import com.akmovieverse.app.update.AppUpdater
+import com.akmovieverse.app.update.UpdateCheckWorker
+import com.akmovieverse.app.webview.AkAppBridge
 import com.akmovieverse.app.webview.ExternalLinkHandler
 import com.akmovieverse.app.webview.StreamWebChromeClient
 import com.akmovieverse.app.webview.StreamWebViewClient
@@ -30,6 +42,7 @@ import kotlinx.coroutines.launch
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
+    private lateinit var prefs: AppPreferences
     private lateinit var networkMonitor: NetworkMonitor
     private lateinit var appUpdater: AppUpdater
     private lateinit var streamChromeClient: StreamWebChromeClient
@@ -39,9 +52,15 @@ class MainActivity : AppCompatActivity() {
         "aonestream.netlify.app"
     )
     private var activeMirrorUrl: String? = null
+    private var pendingDeepLinkUrl: String? = null
+    private var lastDetectedStreamUrl: String? = null
+    private var lastStreamReferer: String? = null
     private var wasOffline = false
     private var isResolvingMirror = false
     private var lastBackPressedMs = 0L
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -50,9 +69,10 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        prefs = AppPreferences(this)
         setupSystemBarInsets()
         networkMonitor = NetworkMonitor(this)
-        appUpdater = AppUpdater(this, lifecycleScope)
+        appUpdater = AppUpdater(this, lifecycleScope, prefs)
 
         setupSwipeRefresh()
         setupWebView()
@@ -60,11 +80,35 @@ class MainActivity : AppCompatActivity() {
         setupOfflineRetry()
         observeConnectivity()
 
+        pendingDeepLinkUrl = extractDeepLinkUrl(intent)
+        UpdateCheckWorker.schedule(this)
+        requestNotificationPermissionIfNeeded()
+
         if (networkMonitor.checkCurrentConnectivity()) {
             resolveAndLoadMirror()
-            appUpdater.checkForUpdates()
+            appUpdater.checkForUpdates(
+                manualCheck = intent.getBooleanExtra(UpdateCheckWorker.EXTRA_TRIGGER_UPDATE, false)
+            )
         } else {
             showOfflineState(true)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+
+        if (intent.getBooleanExtra(UpdateCheckWorker.EXTRA_TRIGGER_UPDATE, false)) {
+            appUpdater.checkForUpdates(manualCheck = true)
+        }
+
+        val deepUrl = extractDeepLinkUrl(intent)
+        if (!deepUrl.isNullOrBlank()) {
+            if (activeMirrorUrl != null) {
+                binding.webView.loadUrl(deepUrl)
+            } else {
+                pendingDeepLinkUrl = deepUrl
+            }
         }
     }
 
@@ -80,7 +124,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        binding.webView.onPause()
+        val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+        if (!inPip) {
+            binding.webView.onPause()
+        }
         super.onPause()
     }
 
@@ -95,6 +142,33 @@ class MainActivity : AppCompatActivity() {
             destroy()
         }
         super.onDestroy()
+    }
+
+    /**
+     * Enters Picture-in-Picture ONLY when the user is actively in Fullscreen video mode
+     * and has PiP enabled in the menu. Pressing Home on normal pages minimizes normally.
+     */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            prefs.pipEnabled &&
+            streamChromeClient.isInFullscreen
+        ) {
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(16, 9))
+                .build()
+            runCatching { enterPictureInPictureMode(params) }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (!isInPictureInPictureMode) {
+            binding.webView.onResume()
+        }
     }
 
     private fun setupSystemBarInsets() {
@@ -157,7 +231,6 @@ class MainActivity : AppCompatActivity() {
             javaScriptCanOpenWindowsAutomatically = false
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             cacheMode = WebSettings.LOAD_DEFAULT
-            // Remove "; wv" token so strict video embeds treat it as standard mobile Chrome
             userAgentString = userAgentString.replace("; wv)", ")")
         }
 
@@ -165,6 +238,11 @@ class MainActivity : AppCompatActivity() {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(webView, true)
         }
+
+        webView.addJavascriptInterface(
+            AkAppBridge { runOnUiThread { openNativeMenu() } },
+            "AkApp"
+        )
 
         streamChromeClient = StreamWebChromeClient(
             activity = this,
@@ -185,7 +263,13 @@ class MainActivity : AppCompatActivity() {
         webView.webViewClient = StreamWebViewClient(
             context = this,
             appHostsProvider = { appHosts },
+            adShieldEnabledProvider = { prefs.adShieldEnabled },
+            onStreamDetectedCallback = { url, referer ->
+                lastDetectedStreamUrl = url
+                lastStreamReferer = referer
+            },
             onPageStartedCallback = {
+                lastDetectedStreamUrl = null
                 binding.pageProgressBar.visibility = View.VISIBLE
             },
             onPageFinishedCallback = {
@@ -209,6 +293,40 @@ class MainActivity : AppCompatActivity() {
                 mimeType = mimeType
             )
         }
+    }
+
+    private fun openNativeMenu() {
+        MenuBottomSheet.show(
+            context = this,
+            prefs = prefs,
+            detectedStreamUrl = lastDetectedStreamUrl,
+            activeMirror = activeMirrorUrl,
+            onPlayExternal = { streamUrl ->
+                ExternalLinkHandler.openInExternalPlayer(this, streamUrl, lastStreamReferer)
+            },
+            onSwitchMirror = {
+                val current = activeMirrorUrl.orEmpty()
+                val next = if (current.contains("vercel.app")) {
+                    BuildConfig.BACKUP_MIRROR
+                } else {
+                    BuildConfig.PRIMARY_MIRROR
+                }
+                activeMirrorUrl = next
+                binding.webView.loadUrl(next)
+                Toast.makeText(this, "Switched to $next", Toast.LENGTH_SHORT).show()
+            },
+            onClearCache = {
+                binding.webView.clearCache(true)
+                binding.webView.reload()
+                Toast.makeText(this, "Cache cleared", Toast.LENGTH_SHORT).show()
+            },
+            onCheckUpdates = {
+                appUpdater.checkForUpdates(manualCheck = true)
+            },
+            onJoinTelegram = {
+                ExternalLinkHandler.openTelegramLink(this, BuildConfig.TELEGRAM_CHANNEL_URL)
+            }
+        )
     }
 
     private fun setupBackNavigation() {
@@ -288,15 +406,47 @@ class MainActivity : AppCompatActivity() {
         binding.loadingStatusText.setText(R.string.loading_checking_mirror)
 
         lifecycleScope.launch {
-            val resolution = MirrorResolver.resolveBestMirror()
+            val resolution = MirrorResolver.resolveBestMirror(useDoh = prefs.dohEnabled)
             appHosts = appHosts + resolution.knownHosts
             activeMirrorUrl = resolution.selectedUrl
             isResolvingMirror = false
 
+            val targetUrl = pendingDeepLinkUrl?.also { pendingDeepLinkUrl = null }
+                ?: resolution.selectedUrl
+
             if (networkMonitor.checkCurrentConnectivity()) {
-                binding.webView.loadUrl(resolution.selectedUrl)
+                binding.webView.loadUrl(targetUrl)
             } else {
                 showOfflineState(true)
+            }
+        }
+    }
+
+    private fun extractDeepLinkUrl(intent: Intent?): String? {
+        val data: Uri = intent?.data ?: return null
+        return when (data.scheme?.lowercase()) {
+            "https", "http" -> data.toString()
+            "akmovieverse" -> {
+                val base = (activeMirrorUrl ?: BuildConfig.PRIMARY_MIRROR).trimEnd('/')
+                val path = buildString {
+                    if (!data.host.isNullOrBlank()) append("/${data.host}")
+                    if (!data.path.isNullOrBlank()) append(data.path)
+                    if (!data.query.isNullOrBlank()) append("?${data.query}")
+                }
+                "$base$path"
+            }
+            else -> null
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
     }

@@ -13,5 +13,19 @@
     <string name="downloading_update">Downloading update…</string>
     <string name="install_permission_needed">Allow installing unknown apps to complete the update.</string>
     <string name="no_torrent_app">No torrent app found to open magnet link.</string>
+    <string name="no_video_player">No external video player (MX/VLC) found.</string>
     <string name="download_started">Download started</string>
+    <string name="up_to_date">You are on the latest version!</string>
+    <string name="menu_title">AkMovieVerse Menu</string>
+    <string name="menu_external_player">Play in MX / VLC Player</string>
+    <string name="menu_external_player_none">Play a video first for MX / VLC</string>
+    <string name="menu_pip">Picture-in-Picture (Fullscreen)</string>
+    <string name="menu_ad_shield">Ad &amp; Popunder Shield</string>
+    <string name="menu_doh">ISP Bypass (Cloudflare 1.1.1.1)</string>
+    <string name="menu_switch_mirror">Switch Mirror</string>
+    <string name="menu_clear_cache">Clear Cache</string>
+    <string name="menu_check_updates">Check Updates</string>
+    <string name="menu_join_telegram">Join Telegram</string>
+    <string name="notif_update_title">AkMovieVerse %1$s Available</string>
+    <string name="notif_update_body">Tap to download and install the update in-app.</string>
 </resources>

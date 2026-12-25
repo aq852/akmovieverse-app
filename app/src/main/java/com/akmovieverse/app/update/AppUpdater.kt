@@ -11,6 +11,8 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.akmovieverse.app.BuildConfig
 import com.akmovieverse.app.R
+import com.akmovieverse.app.network.DohClient
+import com.akmovieverse.app.prefs.AppPreferences
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,20 +37,20 @@ data class ReleaseInfo(
  */
 class AppUpdater(
     private val activity: Activity,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val prefs: AppPreferences
 ) {
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .build()
+    private fun client() = DohClient.newClient(prefs.dohEnabled, timeoutSeconds = 20L)
 
     private var pendingInstallApk: File? = null
 
-    fun checkForUpdates() {
+    fun checkForUpdates(manualCheck: Boolean = false) {
         scope.launch {
-            val release = fetchLatestRelease() ?: return@launch
-            if (isNewerVersion(release.versionName, BuildConfig.VERSION_NAME)) {
+            val release = fetchLatestRelease()
+            if (release != null && isNewerVersion(release.versionName, BuildConfig.VERSION_NAME)) {
                 showUpdateDialog(release)
+            } else if (manualCheck) {
+                Toast.makeText(activity, R.string.up_to_date, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -69,7 +71,7 @@ class AppUpdater(
                 .header("User-Agent", "AkMovieVerse-Android/${BuildConfig.VERSION_NAME}")
                 .build()
 
-            client.newCall(request).execute().use { response ->
+            client().newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext null
                 val body = response.body?.string() ?: return@withContext null
                 val json = JSONObject(body)
@@ -162,7 +164,7 @@ class AppUpdater(
             val outFile = File(updatesDir, "akmovieverse-update.apk")
 
             val request = Request.Builder().url(url).build()
-            client.newCall(request).execute().use { response ->
+            client().newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext null
                 val body = response.body ?: return@withContext null
                 val totalBytes = body.contentLength()
@@ -235,16 +237,18 @@ class AppUpdater(
         activity.startActivity(intent)
     }
 
-    internal fun isNewerVersion(remote: String, current: String): Boolean {
-        val remoteParts = remote.split(".").mapNotNull { it.filter(Char::isDigit).toIntOrNull() }
-        val currentParts = current.split(".").mapNotNull { it.filter(Char::isDigit).toIntOrNull() }
-        val maxLen = maxOf(remoteParts.size, currentParts.size)
-        for (i in 0 until maxLen) {
-            val r = remoteParts.getOrElse(i) { 0 }
-            val c = currentParts.getOrElse(i) { 0 }
-            if (r > c) return true
-            if (r < c) return false
+    companion object {
+        fun isNewerVersion(remote: String, current: String): Boolean {
+            val remoteParts = remote.split(".").mapNotNull { it.filter(Char::isDigit).toIntOrNull() }
+            val currentParts = current.split(".").mapNotNull { it.filter(Char::isDigit).toIntOrNull() }
+            val maxLen = maxOf(remoteParts.size, currentParts.size)
+            for (i in 0 until maxLen) {
+                val r = remoteParts.getOrElse(i) { 0 }
+                val c = currentParts.getOrElse(i) { 0 }
+                if (r > c) return true
+                if (r < c) return false
+            }
+            return false
         }
-        return false
     }
 }

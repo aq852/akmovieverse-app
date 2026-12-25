@@ -41,11 +41,11 @@ object MirrorResolver {
         .callTimeout(2500, TimeUnit.MILLISECONDS)
         .build()
 
-    suspend fun resolveBestMirror(): MirrorResolution = withContext(Dispatchers.IO) {
+    suspend fun resolveBestMirror(useDoh: Boolean = false): MirrorResolution = withContext(Dispatchers.IO) {
         val candidates = LinkedHashSet<String>()
 
         // 1. Try remote domains.json first
-        fetchRemoteMirrors().forEach { url ->
+        fetchRemoteMirrors(useDoh).forEach { url ->
             normalizeUrl(url)?.let { candidates.add(it) }
         }
 
@@ -57,8 +57,9 @@ object MirrorResolver {
         val knownHosts = candidates.mapNotNull { extractHost(it) }.toSet()
 
         // 3. Ping /api/health on each mirror in order
+        val client = DohClient.newClient(useDoh, timeoutSeconds = 3L)
         for (mirror in candidates) {
-            if (isMirrorHealthy(mirror)) {
+            if (isMirrorHealthy(mirror, client)) {
                 return@withContext MirrorResolution(
                     selectedUrl = mirror,
                     knownHosts = knownHosts,
@@ -76,14 +77,15 @@ object MirrorResolver {
         )
     }
 
-    private fun fetchRemoteMirrors(): List<String> {
+    private fun fetchRemoteMirrors(useDoh: Boolean): List<String> {
         return try {
+            val client = if (useDoh) DohClient.newClient(true, timeoutSeconds = 3L) else configClient
             val request = Request.Builder()
                 .url(BuildConfig.REMOTE_DOMAINS_URL)
                 .header("Accept", "application/json")
                 .build()
 
-            configClient.newCall(request).execute().use { response ->
+            client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return emptyList()
                 val body = response.body?.string()?.trim() ?: return emptyList()
                 parseDomainsJson(body)
@@ -117,7 +119,7 @@ object MirrorResolver {
         return results
     }
 
-    private fun isMirrorHealthy(baseUrl: String): Boolean {
+    private fun isMirrorHealthy(baseUrl: String, client: OkHttpClient = healthClient): Boolean {
         return try {
             val healthUrl = "${baseUrl.trimEnd('/')}/api/health"
             val request = Request.Builder()
@@ -125,7 +127,7 @@ object MirrorResolver {
                 .header("Accept", "application/json")
                 .build()
 
-            healthClient.newCall(request).execute().use { response ->
+            client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return false
                 val body = response.body?.string().orEmpty()
                 if (body.isBlank()) return true

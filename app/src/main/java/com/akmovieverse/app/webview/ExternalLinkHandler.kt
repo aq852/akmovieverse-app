@@ -140,6 +140,21 @@ object ExternalLinkHandler {
         }
     }
 
+    fun openInExternalPlayer(context: Context, streamUrl: String, referer: String? = null) {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse(streamUrl), "video/*")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (!referer.isNullOrBlank()) {
+                putExtra("headers", arrayOf("Referer", referer))
+            }
+        }
+        try {
+            context.startActivity(Intent.createChooser(intent, "Open with Video Player"))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, R.string.no_video_player, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun isPackageInstalled(context: Context, packageName: String): Boolean {
         return try {
             context.packageManager.getPackageInfo(packageName, 0)

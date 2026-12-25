@@ -2,6 +2,7 @@ package com.akmovieverse.app.webview
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -9,24 +10,35 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 
 /**
- * Custom [WebViewClient] that blocks ad/popunder requests, routes magnet/Telegram/1DM
- * links natively, and reports page lifecycle events to the host Activity.
+ * Custom [WebViewClient] that blocks ad/popunder requests (when Ad-Shield is enabled),
+ * detects playable stream URLs (.m3u8/.mpd/.mp4/.mkv) for external player handoff,
+ * and routes magnet/Telegram/1DM links natively.
  */
 class StreamWebViewClient(
     private val context: Context,
     private val appHostsProvider: () -> Set<String>,
+    private val adShieldEnabledProvider: () -> Boolean,
+    private val onStreamDetectedCallback: (url: String, referer: String?) -> Unit,
     private val onPageStartedCallback: () -> Unit,
     private val onPageFinishedCallback: () -> Unit,
     private val onMainFrameErrorCallback: () -> Unit
 ) : WebViewClient() {
+
+    private val streamExtensions = listOf(".m3u8", ".mpd", ".mp4", ".mkv", ".webm")
 
     override fun shouldInterceptRequest(
         view: WebView?,
         request: WebResourceRequest?
     ): WebResourceResponse? {
         val url = request?.url?.toString() ?: return super.shouldInterceptRequest(view, request)
-        if (AdBlocker.isAdRequest(url)) {
+        if (adShieldEnabledProvider() && AdBlocker.isAdRequest(url)) {
             return AdBlocker.emptyResponse()
+        }
+
+        if (isStreamUrl(url)) {
+            val referer = request.requestHeaders?.get("Referer")
+                ?: request.requestHeaders?.get("referer")
+            onStreamDetectedCallback(url, referer)
         }
         return super.shouldInterceptRequest(view, request)
     }
@@ -34,19 +46,16 @@ class StreamWebViewClient(
     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
         val url = request?.url?.toString() ?: return false
 
-        // 1. Handle magnet, Telegram, and direct downloads natively
         if (ExternalLinkHandler.handleSpecialUrl(context, url)) {
             return true
         }
 
-        // 2. Block intent:// and other non-http(s) ad schemes
         val scheme = request.url?.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") {
             return true
         }
 
-        // 3. Only allow top-level navigation to AkMovieVerse or known video embeds
-        if (!AdBlocker.shouldAllowTopLevelNavigation(url, appHostsProvider())) {
+        if (adShieldEnabledProvider() && !AdBlocker.shouldAllowTopLevelNavigation(url, appHostsProvider())) {
             return true
         }
 
@@ -72,5 +81,10 @@ class StreamWebViewClient(
         if (request?.isForMainFrame == true) {
             onMainFrameErrorCallback()
         }
+    }
+
+    private fun isStreamUrl(url: String): Boolean {
+        val path = runCatching { Uri.parse(url.lowercase()).path.orEmpty() }.getOrDefault("")
+        return streamExtensions.any { path.endsWith(it) || url.lowercase().contains("$it?") }
     }
 }
