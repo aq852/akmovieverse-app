@@ -106,7 +106,20 @@ object AdBlocker {
         "gstatic.com",
         "themoviedb.org",
         "tmdb.org",
-        "anilist.co"
+        "anilist.co",
+        "akmovieverse-teleindex.cloud.mistral.run",
+        "hubcloud.",
+        "gdflix.",
+        "gdtot.",
+        "filepress.",
+        "hubdrive.",
+        "vcloud.",
+        "pixeldrain.com",
+        "gofile.io",
+        "buzzheavier.com",
+        "mediafire.com",
+        "mega.nz",
+        "drive.google.com"
     )
 
     fun isAdRequest(url: String): Boolean {
@@ -137,7 +150,11 @@ object AdBlocker {
         }
 
         return allowedEmbedHostSuffixes.any { suffix ->
-            host == suffix || host.endsWith(".$suffix")
+            if (suffix.endsWith(".")) {
+                host.startsWith(suffix) || host.contains(".$suffix")
+            } else {
+                host == suffix || host.endsWith(".$suffix")
+            }
         }
     }
 

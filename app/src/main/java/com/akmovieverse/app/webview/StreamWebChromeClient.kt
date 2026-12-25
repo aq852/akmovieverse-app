@@ -1,12 +1,16 @@
 package com.akmovieverse.app.webview
 
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.net.Uri
 import android.os.Message
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -14,7 +18,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 
 /**
  * Custom [WebChromeClient] supporting fullscreen HTML5 video playback with automatic
- * landscape orientation lock, immersive system bars, and popup window blocking.
+ * landscape orientation lock, immersive system bars, and smart popup/target="_blank" handling.
  */
 class StreamWebChromeClient(
     private val activity: Activity,
@@ -74,8 +78,12 @@ class StreamWebChromeClient(
     }
 
     /**
-     * Intercepts `window.open()` / `target="_blank"` popups from embed iframes.
-     * Drops ad popups while routing legitimate external links (`t.me/`, `magnet:`) natively.
+     * Intercepts `window.open()` / `target="_blank"` requests.
+     * - Drops ad popunders silently.
+     * - Routes magnet/Telegram/direct downloads natively.
+     * - Loads allowed links (including HubCloud/GDFlix buttons) in the main WebView,
+     *   using a temporary WebViewTransport when hitTestResult.extra is null (e.g., tapping
+     *   an icon/span inside an `<a target="_blank">` button).
      */
     override fun onCreateWindow(
         view: WebView?,
@@ -83,18 +91,62 @@ class StreamWebChromeClient(
         isUserGesture: Boolean,
         resultMsg: Message?
     ): Boolean {
-        val hitTest = view?.hitTestResult
-        val targetUrl = hitTest?.extra
+        val parentWebView = view ?: return false
+        val targetUrl = parentWebView.hitTestResult?.extra
 
         if (!targetUrl.isNullOrBlank()) {
-            if (ExternalLinkHandler.handleSpecialUrl(activity, targetUrl)) {
-                return false
-            }
-            if (AdBlocker.shouldAllowTopLevelNavigation(targetUrl, appHostsProvider())) {
-                view.loadUrl(targetUrl)
+            routeNewWindowUrl(parentWebView, targetUrl, isUserGesture)
+            return false
+        }
+
+        if (!isUserGesture || resultMsg == null) {
+            return false
+        }
+
+        // hitTestResult.extra can be null when tapping child elements inside <a target="_blank">.
+        // Use a temporary WebView via WebViewTransport to resolve the actual destination URL.
+        val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+        val tempWebView = WebView(activity)
+        tempWebView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                wv: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val url = request?.url?.toString()
+                if (!url.isNullOrBlank()) {
+                    routeNewWindowUrl(parentWebView, url, isUserGesture = true)
+                }
+                tempWebView.destroy()
+                return true
             }
         }
-        return false
+        transport.webView = tempWebView
+        resultMsg.sendToTarget()
+        return true
+    }
+
+    private fun routeNewWindowUrl(
+        parentWebView: WebView,
+        url: String,
+        isUserGesture: Boolean
+    ) {
+        if (AdBlocker.isAdRequest(url)) return
+        if (ExternalLinkHandler.handleSpecialUrl(activity, url)) return
+
+        if (AdBlocker.shouldAllowTopLevelNavigation(url, appHostsProvider())) {
+            parentWebView.loadUrl(url)
+            return
+        }
+
+        // For user-tapped external links (e.g. unknown cloud hosters), open in external browser
+        if (isUserGesture && (url.startsWith("https://") || url.startsWith("http://"))) {
+            runCatching {
+                activity.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }
     }
 
     private fun setImmersiveMode(enabled: Boolean) {
