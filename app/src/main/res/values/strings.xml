@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AkMovieVerse</string>
+    <string name="loading_connecting">Connecting to fastest server…</string>
+    <string name="loading_checking_mirror">Checking mirror health…</string>
+    <string name="offline_title">You are offline</string>
+    <string name="offline_subtitle">Check your internet connection. AkMovieVerse will resume automatically once you are back online.</string>
+    <string name="offline_retry">Retry Connection</string>
+    <string name="press_back_again">Press back again to exit</string>
+    <string name="update_available_title">Update Available (%1$s)</string>
+    <string name="update_now">Update Now</string>
+    <string name="update_later">Later</string>
+    <string name="downloading_update">Downloading update…</string>
+    <string name="install_permission_needed">Allow installing unknown apps to complete the update.</string>
+    <string name="no_torrent_app">No torrent app found to open magnet link.</string>
+    <string name="download_started">Download started</string>
+</resources>
