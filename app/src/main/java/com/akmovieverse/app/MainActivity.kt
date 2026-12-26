@@ -325,9 +325,14 @@ class MainActivity : AppCompatActivity() {
             (function() {
               if (!window.AkApp) return;
               function swapMenuBtn() {
-                if (document.getElementById('ak-native-menu-btn')) return;
                 var header = document.querySelector('header') || document.querySelector('nav');
                 if (!header) return;
+                if (header.querySelector('button[aria-label="App Menu"]')) {
+                  var oldBtn = document.getElementById('ak-native-menu-btn');
+                  if (oldBtn && oldBtn.parentNode) oldBtn.parentNode.removeChild(oldBtn);
+                  return;
+                }
+                if (document.getElementById('ak-native-menu-btn')) return;
                 var myListLink = header.querySelector('a[href="/my-list"]');
                 if (!myListLink) return;
                 var btn = document.createElement('button');

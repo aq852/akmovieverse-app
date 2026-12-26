@@ -84,7 +84,15 @@ class StreamWebViewClient(
     }
 
     private fun isStreamUrl(url: String): Boolean {
-        val path = runCatching { Uri.parse(url.lowercase()).path.orEmpty() }.getOrDefault("")
-        return streamExtensions.any { path.endsWith(it) || url.lowercase().contains("$it?") }
+        val lower = url.lowercase()
+        // Ignore sub-chunks / segments / subtitle files so we keep the main playlist/video URL
+        if (lower.contains(".ts?") || lower.endsWith(".ts") ||
+            lower.contains("seg-") || lower.contains("chunk-") ||
+            lower.contains(".vtt") || lower.contains(".srt")
+        ) {
+            return false
+        }
+        val path = runCatching { Uri.parse(lower).path.orEmpty() }.getOrDefault("")
+        return streamExtensions.any { path.endsWith(it) || lower.contains("$it?") }
     }
 }

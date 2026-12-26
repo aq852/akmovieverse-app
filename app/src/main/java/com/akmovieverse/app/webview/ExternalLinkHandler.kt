@@ -151,8 +151,20 @@ object ExternalLinkHandler {
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(Uri.parse(streamUrl), "video/*")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val headerList = mutableListOf<String>()
             if (!referer.isNullOrBlank()) {
-                putExtra("headers", arrayOf("Referer", referer))
+                headerList.add("Referer")
+                headerList.add(referer)
+                runCatching {
+                    val refUri = Uri.parse(referer)
+                    if (!refUri.scheme.isNullOrBlank() && !refUri.host.isNullOrBlank()) {
+                        headerList.add("Origin")
+                        headerList.add("${refUri.scheme}://${refUri.host}")
+                    }
+                }
+            }
+            if (headerList.isNotEmpty()) {
+                putExtra("headers", headerList.toTypedArray())
             }
         }
         try {
