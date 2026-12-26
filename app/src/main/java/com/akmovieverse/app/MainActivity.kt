@@ -361,6 +361,9 @@ class MainActivity : AppCompatActivity() {
             onPlayExternal = { streamUrl ->
                 ExternalLinkHandler.openInExternalPlayer(this, streamUrl, lastStreamReferer)
             },
+            onCastToTv = {
+                ExternalLinkHandler.castToTv(this, lastDetectedStreamUrl, lastStreamReferer)
+            },
             onSwitchMirror = {
                 val current = activeMirrorUrl.orEmpty()
                 val next = if (current.contains("vercel.app")) {

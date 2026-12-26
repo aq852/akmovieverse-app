@@ -21,6 +21,7 @@ object MenuBottomSheet {
         detectedStreamUrl: String?,
         activeMirror: String?,
         onPlayExternal: (String) -> Unit,
+        onCastToTv: () -> Unit,
         onSwitchMirror: () -> Unit,
         onClearCache: () -> Unit,
         onCheckUpdates: () -> Unit,
@@ -45,6 +46,11 @@ object MenuBottomSheet {
                 dialog.dismiss()
                 onPlayExternal(url)
             }
+        }
+
+        binding.btnCastTv.setOnClickListener {
+            dialog.dismiss()
+            onCastToTv()
         }
 
         binding.switchPip.isChecked = prefs.pipEnabled

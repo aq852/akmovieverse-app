@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Environment
+import android.provider.Settings
 import android.webkit.URLUtil
 import android.widget.Toast
 import com.akmovieverse.app.R
@@ -27,6 +28,12 @@ object ExternalLinkHandler {
         "org.telegram.messenger",
         "org.telegram.messenger.web",
         "org.thunderdog.challegram"
+    )
+
+    private val castPackages = listOf(
+        "com.instantbits.cast.webvideo",
+        "com.bubblesoft.android.bubbleupnp",
+        "de.twoapps.cast"
     )
 
     private val downloadableExtensions = listOf(
@@ -152,6 +159,38 @@ object ExternalLinkHandler {
             context.startActivity(Intent.createChooser(intent, "Open with Video Player"))
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(context, R.string.no_video_player, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun castToTv(context: Context, streamUrl: String?, referer: String? = null) {
+        if (!streamUrl.isNullOrBlank()) {
+            val uri = Uri.parse(streamUrl)
+            for (pkg in castPackages) {
+                if (isPackageInstalled(context, pkg)) {
+                    val castIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "video/*")
+                        setPackage(pkg)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        if (!referer.isNullOrBlank()) {
+                            putExtra("headers", arrayOf("Referer", referer))
+                        }
+                    }
+                    if (runCatching { context.startActivity(castIntent) }.isSuccess) return
+                }
+            }
+        }
+
+        // Fallback: open Android system Cast / Wireless Display settings
+        Toast.makeText(context, R.string.opening_cast_settings, Toast.LENGTH_SHORT).show()
+        val castSettings = Intent(Settings.ACTION_CAST_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(castSettings) }.onFailure {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
         }
     }
 

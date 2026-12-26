@@ -19,6 +19,8 @@
     <string name="menu_title">AkMovieVerse Menu</string>
     <string name="menu_external_player">Play in MX / VLC Player</string>
     <string name="menu_external_player_none">Play a video first for MX / VLC</string>
+    <string name="menu_cast_tv">Cast to TV</string>
+    <string name="opening_cast_settings">Opening Screen Cast settings…</string>
     <string name="menu_pip">Picture-in-Picture (Fullscreen)</string>
     <string name="menu_ad_shield">Ad &amp; Popunder Shield</string>
     <string name="menu_doh">ISP Bypass (Cloudflare 1.1.1.1)</string>

@@ -23,6 +23,10 @@
         <package android:name="org.telegram.messenger" />
         <package android:name="org.telegram.messenger.web" />
         <package android:name="org.thunderdog.challegram" />
+        <!-- Cast / DLNA apps -->
+        <package android:name="com.instantbits.cast.webvideo" />
+        <package android:name="com.bubblesoft.android.bubbleupnp" />
+        <package android:name="de.twoapps.cast" />
         <!-- Magnet / Torrent apps -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
