@@ -341,7 +341,8 @@ class MainActivity : AppCompatActivity() {
                   e.stopPropagation();
                   window.AkApp.openMenu();
                 });
-                myListLink.parentNode.replaceChild(btn, myListLink);
+                myListLink.style.display = 'none';
+                myListLink.parentNode.insertBefore(btn, myListLink.nextSibling);
               }
               swapMenuBtn();
               setTimeout(swapMenuBtn, 600);
