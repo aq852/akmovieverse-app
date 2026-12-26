@@ -22,6 +22,9 @@ object MenuBottomSheet {
         activeMirror: String?,
         onPlayExternal: (String) -> Unit,
         onCastToTv: () -> Unit,
+        onShareMovie: () -> Unit,
+        onOpenDownloads: () -> Unit,
+        onDesktopModeChanged: (Boolean) -> Unit,
         onSwitchMirror: () -> Unit,
         onClearCache: () -> Unit,
         onCheckUpdates: () -> Unit,
@@ -51,6 +54,16 @@ object MenuBottomSheet {
         binding.btnCastTv.setOnClickListener {
             dialog.dismiss()
             onCastToTv()
+        }
+
+        binding.btnShareMovie.setOnClickListener {
+            dialog.dismiss()
+            onShareMovie()
+        }
+
+        binding.btnDownloads.setOnClickListener {
+            dialog.dismiss()
+            onOpenDownloads()
         }
 
         binding.switchPip.isChecked = prefs.pipEnabled
@@ -83,6 +96,12 @@ object MenuBottomSheet {
                 }
             }
             prefs.appLockEnabled = isChecked
+        }
+
+        binding.switchDesktopMode.isChecked = prefs.desktopModeEnabled
+        binding.switchDesktopMode.setOnCheckedChangeListener { _, isChecked ->
+            prefs.desktopModeEnabled = isChecked
+            onDesktopModeChanged(isChecked)
         }
 
         binding.btnSwitchMirror.setOnClickListener {

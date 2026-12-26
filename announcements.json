@@ -1,0 +1,8 @@
+{
+  "id": "2026-12-26-welcome",
+  "active": false,
+  "title": "Welcome to AkMovieVerse",
+  "message": "Edit this file on GitHub and set active to true to broadcast a message to all app users.",
+  "actionText": "Join @AkMovieVerse",
+  "actionUrl": "https://t.me/AkMovieVerse"
+}

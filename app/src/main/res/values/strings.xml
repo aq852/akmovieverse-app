@@ -25,6 +25,11 @@
     <string name="menu_ad_shield">Ad &amp; Popunder Shield</string>
     <string name="menu_doh">ISP Bypass (Cloudflare 1.1.1.1)</string>
     <string name="menu_app_lock">App Lock (Fingerprint / PIN)</string>
+    <string name="menu_desktop_mode">Desktop Mode</string>
+    <string name="menu_share_movie">Share This Movie / Page</string>
+    <string name="menu_downloads">My Downloads</string>
+    <string name="downloads_empty">No in-app downloads yet.\n(1DM downloads appear inside 1DM.)</string>
+    <string name="downloads_clear">Clear Completed</string>
     <string name="menu_switch_mirror">Switch Mirror</string>
     <string name="menu_clear_cache">Clear Cache</string>
     <string name="menu_check_updates">Check Updates</string>

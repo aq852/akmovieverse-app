@@ -33,7 +33,10 @@ import com.akmovieverse.app.databinding.ActivityMainBinding
 import com.akmovieverse.app.network.MirrorResolver
 import com.akmovieverse.app.network.NetworkMonitor
 import com.akmovieverse.app.prefs.AppPreferences
+import com.akmovieverse.app.ui.AnnouncementChecker
+import com.akmovieverse.app.ui.DownloadsDialog
 import com.akmovieverse.app.ui.MenuBottomSheet
+import com.akmovieverse.app.ui.ShareHelper
 import com.akmovieverse.app.update.AppUpdater
 import com.akmovieverse.app.update.UpdateCheckWorker
 import com.akmovieverse.app.webview.AkAppBridge
@@ -58,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingDeepLinkUrl: String? = null
     private var lastDetectedStreamUrl: String? = null
     private var lastStreamReferer: String? = null
+    private var mobileUserAgent: String = ""
     private var wasOffline = false
     private var isResolvingMirror = false
     private var isTouchLocked = false
@@ -96,6 +100,13 @@ class MainActivity : AppCompatActivity() {
             appUpdater.checkForUpdates(
                 manualCheck = intent.getBooleanExtra(UpdateCheckWorker.EXTRA_TRIGGER_UPDATE, false)
             )
+            AnnouncementChecker.check(this, lifecycleScope, prefs) { url ->
+                if (url.contains("t.me/") || url.startsWith("tg:")) {
+                    ExternalLinkHandler.openTelegramLink(this, url)
+                } else {
+                    binding.webView.loadUrl(url)
+                }
+            }
         } else {
             showOfflineState(true)
         }
@@ -249,7 +260,8 @@ class MainActivity : AppCompatActivity() {
             javaScriptCanOpenWindowsAutomatically = false
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             cacheMode = WebSettings.LOAD_DEFAULT
-            userAgentString = userAgentString.replace("; wv)", ")")
+            mobileUserAgent = userAgentString.replace("; wv)", ")")
+            userAgentString = if (prefs.desktopModeEnabled) DESKTOP_USER_AGENT else mobileUserAgent
         }
 
         CookieManager.getInstance().apply {
@@ -368,6 +380,22 @@ class MainActivity : AppCompatActivity() {
             },
             onCastToTv = {
                 ExternalLinkHandler.castToTv(this, lastDetectedStreamUrl, lastStreamReferer)
+            },
+            onShareMovie = {
+                ShareHelper.shareCurrentPage(this, binding.webView, lifecycleScope, prefs.dohEnabled)
+            },
+            onOpenDownloads = {
+                DownloadsDialog.show(this, prefs)
+            },
+            onDesktopModeChanged = { enabled ->
+                binding.webView.settings.userAgentString =
+                    if (enabled) DESKTOP_USER_AGENT else mobileUserAgent
+                binding.webView.reload()
+                Toast.makeText(
+                    this,
+                    if (enabled) "Desktop Mode ON" else "Mobile Mode ON",
+                    Toast.LENGTH_SHORT
+                ).show()
             },
             onSwitchMirror = {
                 val current = activeMirrorUrl.orEmpty()
@@ -578,5 +606,10 @@ class MainActivity : AppCompatActivity() {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
+    }
+
+    companion object {
+        private const val DESKTOP_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     }
 }

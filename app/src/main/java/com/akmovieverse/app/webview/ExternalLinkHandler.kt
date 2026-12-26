@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.webkit.URLUtil
 import android.widget.Toast
 import com.akmovieverse.app.R
+import com.akmovieverse.app.prefs.AppPreferences
 
 /**
  * Routes magnet links, Telegram links, and direct media/download URLs
@@ -135,7 +136,8 @@ object ExternalLinkHandler {
                 }
             }
             val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            dm.enqueue(request)
+            val downloadId = dm.enqueue(request)
+            AppPreferences(context).addDownloadId(downloadId)
             Toast.makeText(context, R.string.download_started, Toast.LENGTH_SHORT).show()
         }.onFailure {
             // Final fallback: open in external browser
