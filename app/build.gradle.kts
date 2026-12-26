@@ -17,7 +17,7 @@ android {
         buildConfigField(
             "String",
             "REMOTE_DOMAINS_URL",
-            "\"https://raw.githubusercontent.com/aq852/aonestream/main/domains.json\""
+            "\"https://raw.githubusercontent.com/aq852/akmovieverse-app/main/domains.json\""
         )
         buildConfigField(
             "String",

@@ -1,0 +1,8 @@
+{
+  "primary": "https://akmovieverse.vercel.app",
+  "mirrors": [
+    "https://akmovieverse.vercel.app",
+    "https://aonestream.netlify.app"
+  ],
+  "backup": "https://aonestream.netlify.app"
+}
