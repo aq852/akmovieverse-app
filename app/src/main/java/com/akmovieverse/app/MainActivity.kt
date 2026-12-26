@@ -300,6 +300,7 @@ class MainActivity : AppCompatActivity() {
                 binding.swipeRefresh.isRefreshing = false
                 binding.pageProgressBar.visibility = View.GONE
                 binding.loadingOverlay.visibility = View.GONE
+                injectNativeHeaderMenu()
             },
             onMainFrameErrorCallback = {
                 binding.swipeRefresh.isRefreshing = false
@@ -317,6 +318,37 @@ class MainActivity : AppCompatActivity() {
                 mimeType = mimeType
             )
         }
+    }
+
+    private fun injectNativeHeaderMenu() {
+        val js = """
+            (function() {
+              if (!window.AkApp) return;
+              function swapMenuBtn() {
+                if (document.getElementById('ak-native-menu-btn')) return;
+                var header = document.querySelector('header') || document.querySelector('nav');
+                if (!header) return;
+                var myListLink = header.querySelector('a[href="/my-list"]');
+                if (!myListLink) return;
+                var btn = document.createElement('button');
+                btn.id = 'ak-native-menu-btn';
+                btn.type = 'button';
+                btn.setAttribute('aria-label', 'App Menu');
+                btn.className = 'flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-sky-400';
+                btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>';
+                btn.addEventListener('click', function(e) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  window.AkApp.openMenu();
+                });
+                myListLink.parentNode.replaceChild(btn, myListLink);
+              }
+              swapMenuBtn();
+              setTimeout(swapMenuBtn, 600);
+              setTimeout(swapMenuBtn, 1500);
+            })();
+        """.trimIndent()
+        binding.webView.evaluateJavascript(js, null)
     }
 
     private fun openNativeMenu() {
