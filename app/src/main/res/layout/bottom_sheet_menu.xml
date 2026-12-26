@@ -65,8 +65,16 @@
         android:id="@+id/switchDoh"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="12dp"
         android:text="@string/menu_doh"
+        android:textColor="@color/text_primary"
+        android:textSize="15sp" />
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/switchAppLock"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        android:text="@string/menu_app_lock"
         android:textColor="@color/text_primary"
         android:textSize="15sp" />
 

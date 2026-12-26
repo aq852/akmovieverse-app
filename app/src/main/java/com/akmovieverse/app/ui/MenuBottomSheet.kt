@@ -2,6 +2,8 @@ package com.akmovieverse.app.ui
 
 import android.content.Context
 import android.view.LayoutInflater
+import android.widget.Toast
+import androidx.biometric.BiometricManager
 import com.akmovieverse.app.BuildConfig
 import com.akmovieverse.app.R
 import com.akmovieverse.app.databinding.BottomSheetMenuBinding
@@ -58,6 +60,23 @@ object MenuBottomSheet {
         binding.switchDoh.isChecked = prefs.dohEnabled
         binding.switchDoh.setOnCheckedChangeListener { _, isChecked ->
             prefs.dohEnabled = isChecked
+        }
+
+        binding.switchAppLock.isChecked = prefs.appLockEnabled
+        binding.switchAppLock.setOnCheckedChangeListener { buttonView, isChecked ->
+            if (isChecked) {
+                val bm = BiometricManager.from(context)
+                val canAuth = bm.canAuthenticate(
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                        BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                )
+                if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
+                    buttonView.isChecked = false
+                    Toast.makeText(context, R.string.biometric_unavailable, Toast.LENGTH_LONG).show()
+                    return@setOnCheckedChangeListener
+                }
+            }
+            prefs.appLockEnabled = isChecked
         }
 
         binding.btnSwitchMirror.setOnClickListener {

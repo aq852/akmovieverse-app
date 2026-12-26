@@ -22,10 +22,18 @@
     <string name="menu_pip">Picture-in-Picture (Fullscreen)</string>
     <string name="menu_ad_shield">Ad &amp; Popunder Shield</string>
     <string name="menu_doh">ISP Bypass (Cloudflare 1.1.1.1)</string>
+    <string name="menu_app_lock">App Lock (Fingerprint / PIN)</string>
     <string name="menu_switch_mirror">Switch Mirror</string>
     <string name="menu_clear_cache">Clear Cache</string>
     <string name="menu_check_updates">Check Updates</string>
     <string name="menu_join_telegram">Join Telegram</string>
     <string name="notif_update_title">AkMovieVerse %1$s Available</string>
     <string name="notif_update_body">Tap to download and install the update in-app.</string>
+    <string name="lock_touch">Lock</string>
+    <string name="unlock_touch">Locked · Tap to Unlock</string>
+    <string name="screen_locked_hint">Screen is locked. Tap Unlock to use controls.</string>
+    <string name="biometric_title">Unlock AkMovieVerse</string>
+    <string name="biometric_subtitle">Verify your identity to continue</string>
+    <string name="biometric_unlock_btn">Unlock App</string>
+    <string name="biometric_unavailable">Biometric/PIN lock is not set up on this device.</string>
 </resources>

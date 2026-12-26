@@ -11,8 +11,8 @@ android {
         applicationId = "com.akmovieverse.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.0.4"
+        versionCode = 6
+        versionName = "1.0.5"
 
         buildConfigField(
             "String",
@@ -39,6 +39,10 @@ android {
             "TELEGRAM_CHANNEL_URL",
             "\"https://t.me/AkMovieVerse\""
         )
+    }
+
+    base {
+        archivesName.set("AkMovieVerse-v${defaultConfig.versionName}")
     }
 
     signingConfigs {
@@ -102,4 +106,5 @@ dependencies {
     implementation(libs.okhttp.dnsoverhttps)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.biometric)
 }

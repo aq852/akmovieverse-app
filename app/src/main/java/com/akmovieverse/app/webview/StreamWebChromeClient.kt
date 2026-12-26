@@ -22,10 +22,12 @@ import androidx.core.view.WindowInsetsControllerCompat
  */
 class StreamWebChromeClient(
     private val activity: Activity,
+    private val fullscreenWrapper: View,
     private val fullscreenContainer: FrameLayout,
     private val contentContainer: View,
     private val appHostsProvider: () -> Set<String>,
-    private val onProgressChangedCallback: (Int) -> Unit
+    private val onProgressChangedCallback: (Int) -> Unit,
+    private val onFullscreenChangedCallback: (Boolean) -> Unit = {}
 ) : WebChromeClient() {
 
     private var customView: View? = null
@@ -50,7 +52,7 @@ class StreamWebChromeClient(
         customViewCallback = callback
 
         contentContainer.visibility = View.GONE
-        fullscreenContainer.visibility = View.VISIBLE
+        fullscreenWrapper.visibility = View.VISIBLE
         fullscreenContainer.addView(
             view,
             FrameLayout.LayoutParams(
@@ -61,12 +63,13 @@ class StreamWebChromeClient(
 
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         setImmersiveMode(enabled = true)
+        onFullscreenChangedCallback(true)
     }
 
     override fun onHideCustomView() {
         val currentView = customView ?: return
         fullscreenContainer.removeView(currentView)
-        fullscreenContainer.visibility = View.GONE
+        fullscreenWrapper.visibility = View.GONE
         contentContainer.visibility = View.VISIBLE
 
         customViewCallback?.onCustomViewHidden()
@@ -75,6 +78,7 @@ class StreamWebChromeClient(
 
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         setImmersiveMode(enabled = false)
+        onFullscreenChangedCallback(false)
     }
 
     /**

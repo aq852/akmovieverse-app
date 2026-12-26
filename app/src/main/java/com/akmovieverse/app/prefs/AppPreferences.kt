@@ -21,6 +21,10 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_DOH_ENABLED, false)
         set(value) = prefs.edit().putBoolean(KEY_DOH_ENABLED, value).apply()
 
+    var appLockEnabled: Boolean
+        get() = prefs.getBoolean(KEY_APP_LOCK, false)
+        set(value) = prefs.edit().putBoolean(KEY_APP_LOCK, value).apply()
+
     var lastNotifiedVersion: String
         get() = prefs.getString(KEY_LAST_NOTIFIED_VERSION, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_LAST_NOTIFIED_VERSION, value).apply()
@@ -29,6 +33,7 @@ class AppPreferences(context: Context) {
         private const val KEY_PIP_ENABLED = "pip_enabled"
         private const val KEY_AD_SHIELD = "ad_shield_enabled"
         private const val KEY_DOH_ENABLED = "doh_enabled"
+        private const val KEY_APP_LOCK = "app_lock_enabled"
         private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_version"
     }
 }

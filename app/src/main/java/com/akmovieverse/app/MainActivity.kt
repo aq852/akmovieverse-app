@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import android.view.KeyEvent
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebSettings
@@ -17,6 +18,8 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
@@ -57,6 +60,8 @@ class MainActivity : AppCompatActivity() {
     private var lastStreamReferer: String? = null
     private var wasOffline = false
     private var isResolvingMirror = false
+    private var isTouchLocked = false
+    private var isAppUnlocked = false
     private var lastBackPressedMs = 0L
 
     private val notificationPermissionLauncher =
@@ -76,6 +81,8 @@ class MainActivity : AppCompatActivity() {
 
         setupSwipeRefresh()
         setupWebView()
+        setupTouchLock()
+        setupBiometricLock()
         setupBackNavigation()
         setupOfflineRetry()
         observeConnectivity()
@@ -166,9 +173,20 @@ class MainActivity : AppCompatActivity() {
         newConfig: Configuration
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        binding.btnFullscreenLock.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         if (!isInPictureInPictureMode) {
             binding.webView.onResume()
         }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_INFO) {
+            if (!streamChromeClient.isInFullscreen) {
+                openNativeMenu()
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     private fun setupSystemBarInsets() {
@@ -246,6 +264,7 @@ class MainActivity : AppCompatActivity() {
 
         streamChromeClient = StreamWebChromeClient(
             activity = this,
+            fullscreenWrapper = binding.fullscreenWrapper,
             fullscreenContainer = binding.fullscreenContainer,
             contentContainer = binding.contentContainer,
             appHostsProvider = { appHosts },
@@ -255,6 +274,11 @@ class MainActivity : AppCompatActivity() {
                     binding.pageProgressBar.progress = progress
                 } else {
                     binding.pageProgressBar.visibility = View.GONE
+                }
+            },
+            onFullscreenChangedCallback = { isFullscreen ->
+                if (!isFullscreen) {
+                    setTouchLocked(false)
                 }
             }
         )
@@ -329,10 +353,74 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun setupTouchLock() {
+        binding.btnFullscreenLock.setOnClickListener {
+            setTouchLocked(!isTouchLocked)
+        }
+    }
+
+    private fun setTouchLocked(locked: Boolean) {
+        isTouchLocked = locked
+        binding.touchBlockerView.visibility = if (locked) View.VISIBLE else View.GONE
+        binding.btnFullscreenLock.setText(if (locked) R.string.unlock_touch else R.string.lock_touch)
+        binding.btnFullscreenLock.alpha = if (locked) 0.9f else 0.72f
+    }
+
+    private fun setupBiometricLock() {
+        binding.btnBiometricUnlock.setOnClickListener {
+            promptBiometricUnlock()
+        }
+        if (prefs.appLockEnabled && !isAppUnlocked) {
+            binding.biometricOverlay.visibility = View.VISIBLE
+            promptBiometricUnlock()
+        } else {
+            isAppUnlocked = true
+            binding.biometricOverlay.visibility = View.GONE
+        }
+    }
+
+    private fun promptBiometricUnlock() {
+        val authenticators = BiometricManager.Authenticators.BIOMETRIC_WEAK or
+            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val bm = BiometricManager.from(this)
+        if (bm.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
+            isAppUnlocked = true
+            binding.biometricOverlay.visibility = View.GONE
+            return
+        }
+
+        val executor = ContextCompat.getMainExecutor(this)
+        val prompt = BiometricPrompt(
+            this,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    super.onAuthenticationSucceeded(result)
+                    isAppUnlocked = true
+                    binding.biometricOverlay.visibility = View.GONE
+                }
+            }
+        )
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(getString(R.string.biometric_title))
+            .setSubtitle(getString(R.string.biometric_subtitle))
+            .setAllowedAuthenticators(authenticators)
+            .build()
+        prompt.authenticate(info)
+    }
+
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (streamChromeClient.isInFullscreen) {
+                    if (isTouchLocked) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            R.string.screen_locked_hint,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        return
+                    }
                     streamChromeClient.onHideCustomView()
                     return
                 }
