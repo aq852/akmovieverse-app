@@ -1,6 +1,8 @@
 package com.akmovieverse.app
 
 import android.Manifest
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
 import android.annotation.SuppressLint
 import android.app.PictureInPictureParams
 import android.content.Intent
@@ -67,6 +69,7 @@ class MainActivity : AppCompatActivity() {
     private var isTouchLocked = false
     private var isAppUnlocked = false
     private var lastBackPressedMs = 0L
+    private var logoPulseAnimator: ObjectAnimator? = null
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
@@ -85,6 +88,7 @@ class MainActivity : AppCompatActivity() {
 
         setupSwipeRefresh()
         setupWebView()
+        startLoadingAnimation()
         setupTouchLock()
         setupBiometricLock()
         setupBackNavigation()
@@ -155,6 +159,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        logoPulseAnimator?.cancel()
         binding.webView.apply {
             stopLoading()
             destroy()
@@ -235,6 +240,9 @@ class MainActivity : AppCompatActivity() {
         binding.swipeRefresh.setProgressBackgroundColorSchemeColor(
             ContextCompat.getColor(this, R.color.bg_surface)
         )
+        binding.swipeRefresh.setOnChildScrollUpCallback { _, _ ->
+            binding.webView.scrollY > 0
+        }
         binding.swipeRefresh.setOnRefreshListener {
             if (activeMirrorUrl != null) {
                 binding.webView.reload()
@@ -270,7 +278,19 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.addJavascriptInterface(
-            AkAppBridge { runOnUiThread { openNativeMenu() } },
+            AkAppBridge(
+                onOpenMenu = { runOnUiThread { openNativeMenu() } },
+                onNavigating = {
+                    runOnUiThread {
+                        binding.pageProgressBar.visibility = View.VISIBLE
+                        binding.pageProgressBar.isIndeterminate = true
+                        binding.pageProgressBar.postDelayed({
+                            binding.pageProgressBar.isIndeterminate = false
+                            binding.pageProgressBar.visibility = View.GONE
+                        }, 1400L)
+                    }
+                }
+            ),
             "AkApp"
         )
 
@@ -282,8 +302,12 @@ class MainActivity : AppCompatActivity() {
             appHostsProvider = { appHosts },
             onProgressChangedCallback = { progress ->
                 if (progress in 1..99) {
+                    binding.pageProgressBar.isIndeterminate = false
                     binding.pageProgressBar.visibility = View.VISIBLE
                     binding.pageProgressBar.progress = progress
+                    if (progress >= 65) {
+                        hideLoadingOverlaySmoothly()
+                    }
                 } else {
                     binding.pageProgressBar.visibility = View.GONE
                 }
@@ -311,7 +335,7 @@ class MainActivity : AppCompatActivity() {
             onPageFinishedCallback = {
                 binding.swipeRefresh.isRefreshing = false
                 binding.pageProgressBar.visibility = View.GONE
-                binding.loadingOverlay.visibility = View.GONE
+                hideLoadingOverlaySmoothly()
                 injectNativeHeaderMenu()
             },
             onMainFrameErrorCallback = {
@@ -364,6 +388,16 @@ class MainActivity : AppCompatActivity() {
               swapMenuBtn();
               setTimeout(swapMenuBtn, 600);
               setTimeout(swapMenuBtn, 1500);
+              if (!window.__akHookedNav && window.history && window.history.pushState) {
+                window.__akHookedNav = true;
+                var origPush = window.history.pushState;
+                window.history.pushState = function() {
+                  if (window.AkApp && window.AkApp.notifyNavigating) {
+                    window.AkApp.notifyNavigating();
+                  }
+                  return origPush.apply(this, arguments);
+                };
+              }
             })();
         """.trimIndent()
         binding.webView.evaluateJavascript(js, null)
@@ -555,26 +589,67 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun startLoadingAnimation() {
+        val scaleX = PropertyValuesHolder.ofFloat(View.SCALE_X, 0.94f, 1.07f)
+        val scaleY = PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.94f, 1.07f)
+        logoPulseAnimator = ObjectAnimator.ofPropertyValuesHolder(binding.loadingLogo, scaleX, scaleY).apply {
+            duration = 950L
+            repeatCount = ObjectAnimator.INFINITE
+            repeatMode = ObjectAnimator.REVERSE
+            start()
+        }
+    }
+
+    private fun hideLoadingOverlaySmoothly() {
+        if (binding.loadingOverlay.visibility != View.VISIBLE) return
+        logoPulseAnimator?.cancel()
+        binding.loadingOverlay.animate()
+            .alpha(0f)
+            .setDuration(240L)
+            .withEndAction {
+                binding.loadingOverlay.visibility = View.GONE
+                binding.loadingOverlay.alpha = 1f
+            }
+            .start()
+    }
+
     private fun resolveAndLoadMirror() {
         if (isResolvingMirror) return
         isResolvingMirror = true
 
         binding.loadingOverlay.visibility = View.VISIBLE
+        binding.loadingOverlay.alpha = 1f
         binding.loadingStatusText.setText(R.string.loading_checking_mirror)
+
+        // Start loading cached/primary mirror immediately instead of blocking 3-6s on health checks
+        val fastMirror = prefs.lastHealthyMirror.ifBlank { BuildConfig.PRIMARY_MIRROR }
+        val initialTarget = pendingDeepLinkUrl ?: fastMirror
+        if (activeMirrorUrl == null && networkMonitor.checkCurrentConnectivity()) {
+            activeMirrorUrl = fastMirror
+            binding.webView.loadUrl(initialTarget)
+        }
 
         lifecycleScope.launch {
             val resolution = MirrorResolver.resolveBestMirror(useDoh = prefs.dohEnabled)
             appHosts = appHosts + resolution.knownHosts
-            activeMirrorUrl = resolution.selectedUrl
             isResolvingMirror = false
 
-            val targetUrl = pendingDeepLinkUrl?.also { pendingDeepLinkUrl = null }
-                ?: resolution.selectedUrl
+            if (resolution.isHealthy) {
+                prefs.lastHealthyMirror = resolution.selectedUrl
+            }
 
-            if (networkMonitor.checkCurrentConnectivity()) {
-                binding.webView.loadUrl(targetUrl)
+            // Only reload if the resolved healthy mirror differs from what we started loading
+            if (activeMirrorUrl != resolution.selectedUrl) {
+                activeMirrorUrl = resolution.selectedUrl
+                val targetUrl = pendingDeepLinkUrl?.also { pendingDeepLinkUrl = null }
+                    ?: resolution.selectedUrl
+                if (networkMonitor.checkCurrentConnectivity()) {
+                    binding.webView.loadUrl(targetUrl)
+                } else {
+                    showOfflineState(true)
+                }
             } else {
-                showOfflineState(true)
+                pendingDeepLinkUrl = null
             }
         }
     }

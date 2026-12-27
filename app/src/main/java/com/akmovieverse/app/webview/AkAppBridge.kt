@@ -7,7 +7,8 @@ import android.webkit.JavascriptInterface
  * redundant My List icon for a native Menu button when running inside the Android app.
  */
 class AkAppBridge(
-    private val onOpenMenu: () -> Unit
+    private val onOpenMenu: () -> Unit,
+    private val onNavigating: () -> Unit = {}
 ) {
     @JavascriptInterface
     fun isNativeApp(): Boolean = true
@@ -15,5 +16,10 @@ class AkAppBridge(
     @JavascriptInterface
     fun openMenu() {
         onOpenMenu()
+    }
+
+    @JavascriptInterface
+    fun notifyNavigating() {
+        onNavigating()
     }
 }

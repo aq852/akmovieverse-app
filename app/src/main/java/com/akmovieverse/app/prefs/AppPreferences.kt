@@ -33,6 +33,10 @@ class AppPreferences(context: Context) {
         get() = prefs.getString(KEY_DISMISSED_ANNOUNCEMENT, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_DISMISSED_ANNOUNCEMENT, value).apply()
 
+    var lastHealthyMirror: String
+        get() = prefs.getString(KEY_LAST_MIRROR, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_LAST_MIRROR, value).apply()
+
     var lastNotifiedVersion: String
         get() = prefs.getString(KEY_LAST_NOTIFIED_VERSION, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_LAST_NOTIFIED_VERSION, value).apply()
@@ -57,6 +61,7 @@ class AppPreferences(context: Context) {
         private const val KEY_APP_LOCK = "app_lock_enabled"
         private const val KEY_DESKTOP_MODE = "desktop_mode_enabled"
         private const val KEY_DISMISSED_ANNOUNCEMENT = "dismissed_announcement_id"
+        private const val KEY_LAST_MIRROR = "last_healthy_mirror"
         private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_version"
         private const val KEY_DOWNLOAD_IDS = "tracked_download_ids"
     }
