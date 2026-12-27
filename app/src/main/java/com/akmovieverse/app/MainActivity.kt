@@ -340,15 +340,15 @@ class MainActivity : AppCompatActivity() {
                 var header = document.querySelector('header') || document.querySelector('nav');
                 if (!header) return;
                 if (header.querySelector('button[aria-label="App Menu"]')) {
-                  var oldBtn = document.getElementById('ak-native-menu-btn');
+                  var oldBtn = document.getElementById('ak-injected-menu-btn');
                   if (oldBtn && oldBtn.parentNode) oldBtn.parentNode.removeChild(oldBtn);
                   return;
                 }
-                if (document.getElementById('ak-native-menu-btn')) return;
+                if (document.getElementById('ak-injected-menu-btn')) return;
                 var myListLink = header.querySelector('a[href="/my-list"]');
                 if (!myListLink) return;
                 var btn = document.createElement('button');
-                btn.id = 'ak-native-menu-btn';
+                btn.id = 'ak-injected-menu-btn';
                 btn.type = 'button';
                 btn.setAttribute('aria-label', 'App Menu');
                 btn.className = 'flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-sky-400';
